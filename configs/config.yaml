@@ -1,0 +1,79 @@
+# AI-Based Intruder Detector Configuration
+
+# Detection Model Settings
+detection:
+  model: "yolov8n.pt"  # Options: yolov8n.pt, yolov8s.pt, yolov8m.pt, yolov8l.pt, yolov8x.pt
+  confidence_threshold: 0.5
+  iou_threshold: 0.45
+  classes: [0]  # COCO class 0 = person
+  device: "auto"  # auto, cpu, cuda, mps
+
+# Activity Classification
+activity_classifier:
+  model_type: "lstm"  # lstm, transformer, tcn
+  sequence_length: 30  # frames
+  feature_dim: 512
+  hidden_dim: 256
+  num_classes: 4  # normal, loitering, tailgating, vandalism
+  threshold_suspicious: 0.7
+
+# Video Processing
+video:
+  input_source: 0  # 0 for webcam, path for video file, rtsp:// for IP camera
+  fps_target: 15
+  frame_width: 640
+  frame_height: 480
+  buffer_size: 30
+  record_on_alert: true
+  record_duration: 10  # seconds before and after alert
+
+# Alert System
+alerts:
+  enabled: true
+  cooldown: 30  # seconds between alerts for same event
+  channels:
+    log:
+      type: "log"
+      enabled: true
+    email:
+      type: "email"
+      enabled: false
+      smtp_server: "smtp.gmail.com"
+      smtp_port: 587
+      username: "${EMAIL_USERNAME}"
+      password: "${EMAIL_PASSWORD}"
+      recipients: []
+    webhook:
+      type: "webhook"
+      enabled: false
+      url: "${WEBHOOK_URL}"
+      headers: {}
+  severity_levels:
+    info:
+      threshold: 0.5
+    warning:
+      threshold: 0.7
+    critical:
+      threshold: 0.9
+
+# Tracking
+tracking:
+  enabled: true
+  tracker: "bytetrack"  # bytetrack, botsort, deepocsort
+  max_age: 30
+  min_hits: 3
+  iou_threshold: 0.3
+
+# Dashboard
+dashboard:
+  host: "0.0.0.0"
+  port: 8080
+  enable_websocket: true
+  update_interval: 1  # seconds
+
+# Logging
+logging:
+  level: "INFO"
+  file: "logs/intruder_detector.log"
+  rotation: "1 day"
+  retention: "7 days"
