@@ -1,13 +1,13 @@
 # AI-Based Intruder Detector
 
-Real-time video surveillance system using YOLOv8 for person detection, LSTM/Transformer/TCN for activity classification, and multi-channel alerting.
+Real-time video surveillance system using YOLOv8 for person detection, LSTM/Transformer/TCN for activity classification, and multi-channel alerting (including Telegram with photo snapshots).
 
 ## Features
 
 - **Person Detection**: YOLOv8 (nano/small/medium/large/XL) via Ultralytics
 - **Object Tracking**: ByteTrack (IOU-based) for consistent track IDs across frames
 - **Activity Classification**: LSTM / Transformer / TCN models (4 classes: normal, loitering, tailgating, vandalism)
-- **Multi-Channel Alerts**: Log, Email (SMTP), SMS (Twilio), Webhook with cooldown prevention
+- **Multi-Channel Alerts**: Log, Email (SMTP), SMS (Twilio), Webhook, **Telegram (text + photo snapshots)** with cooldown prevention
 - **Real-Time Processing**: Webcam, video file, or RTSP stream support
 - **Recording**: Automatic video recording on alert trigger
 - **Configurable**: YAML-based configuration with environment variable overrides
@@ -74,6 +74,12 @@ alerts:
     #   username: "${EMAIL_USERNAME}"
     #   password: "${EMAIL_PASSWORD}"
     #   recipients: ["admin@example.com"]
+    # telegram:
+    #   type: "telegram"
+    #   enabled: true
+    #   bot_token: "${TELEGRAM_BOT_TOKEN}"
+    #   chat_id: "${TELEGRAM_CHAT_ID}"
+    #   send_photos: true
 ```
 
 Environment variables (for secrets):
@@ -81,7 +87,30 @@ Environment variables (for secrets):
 export EMAIL_USERNAME="your@email.com"
 export EMAIL_PASSWORD="your-app-password"
 export WEBHOOK_URL="https://your-webhook-endpoint"
+export TELEGRAM_BOT_TOKEN="your-telegram-bot-token"
+export TELEGRAM_CHAT_ID="your-telegram-chat-id"
 ```
+
+### Telegram Alerts
+
+Telegram sends text alerts plus optional photo snapshots of the detected intruder. Configure it in `configs/config.yaml`:
+
+```yaml
+telegram:
+  type: "telegram"
+  enabled: true
+  bot_token: "${TELEGRAM_BOT_TOKEN}"
+  chat_id: "${TELEGRAM_CHAT_ID}"
+  send_photos: true
+```
+
+**Setup steps:**
+1. Create a bot via [@BotFather](https://t.me/botfather) on Telegram
+2. Get your bot token and chat ID
+3. Add them to your environment variables or `config.yaml`
+4. Start a chat with your bot before it can send messages
+
+Snapshot photos are auto-cropped to the detection region and sent alongside the alert text.
 
 ## Running
 
@@ -108,6 +137,22 @@ python -m src.pipeline.video_processor --config configs/custom_config.yaml
 ### Controls
 - `q` - Quit
 - Window shows: FPS, person count, alerts, status
+
+### Telegram Alerts
+
+When a suspicious activity is detected, Telegram sends an alert message plus (if `send_photos` is enabled) a cropped snapshot image of the detection to your chat.
+
+**Setup:**
+1. Create a bot by messaging [@BotFather](https://t.me/botfather) on Telegram
+2. Get your bot token and chat ID
+3. Add to environment variables:
+   ```bash
+   export TELEGRAM_BOT_TOKEN="your-bot-token"
+   export TELEGRAM_CHAT_ID="your-chat-id"
+   ```
+4. Enable in `configs/config.yaml` (see Configuration section above)
+
+**Important:** Start a chat with your bot first, otherwise Telegram will reject messages.
 
 ## Testing
 
@@ -160,6 +205,7 @@ ai-intruder-detector/
 | Email | smtplib (stdlib) |
 | SMS | Twilio |
 | Webhooks | Requests |
+| Telegram | Telegram Bot API (requests) |
 
 ## Model Details
 
