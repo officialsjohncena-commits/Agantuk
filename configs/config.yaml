@@ -48,6 +48,12 @@ alerts:
       enabled: false
       url: "${WEBHOOK_URL}"
       headers: {}
+    telegram:
+      type: "telegram"
+      enabled: true
+      bot_token: "9065839902:AAEBP7UpPEyq4CyaNzXNlqr7UOR3UZU06DE"
+      chat_id: "5692338309"
+      send_photos: true
   severity_levels:
     info:
       threshold: 0.5

@@ -105,6 +105,8 @@ class AlertSystem:
                 self.channels[channel_name] = self._init_sms_channel(channel_config)
             elif channel_type == "webhook":
                 self.channels[channel_name] = self._init_webhook_channel(channel_config)
+            elif channel_type == "telegram":
+                self.channels[channel_name] = self._init_telegram_channel(channel_config)
 
         self._initialized = True
         __import__("loguru").logger.info(f"Initialized {len(self.channels)} alert channels")
@@ -155,6 +157,21 @@ class AlertSystem:
             "type": "webhook",
             "url": config["url"],
             "headers": config.get("headers", {}),
+        }
+
+    def _init_telegram_channel(self, config: Dict[str, Any]) -> Dict[str, Any]:
+        """Initialize Telegram alert channel."""
+        required_fields = ["bot_token", "chat_id"]
+        missing = [f for f in required_fields if f not in config]
+
+        if missing:
+            raise ValueError(f"Missing required Telegram config fields: {missing}")
+
+        return {
+            "type": "telegram",
+            "bot_token": config["bot_token"],
+            "chat_id": config["chat_id"],
+            "send_photos": config.get("send_photos", True),
         }
 
     def should_send_alert(self, alert_id: str) -> bool:
@@ -222,6 +239,8 @@ class AlertSystem:
             self._send_sms(channel, alert_data)
         elif channel_type == "webhook":
             self._send_webhook(channel, alert_data)
+        elif channel_type == "telegram":
+            self._send_telegram(channel, alert_data)
 
     def _send_log(self, channel: Dict[str, Any], alert_data: Dict[str, Any]):
         """Send alert to log."""
@@ -320,6 +339,96 @@ class AlertSystem:
 
         except requests.exceptions.Timeout:
             raise Exception("Webhook request timed out")
+        except Exception as e:
+            raise e
+
+    def _send_telegram(self, channel: Dict[str, Any], alert_data: Dict[str, Any]):
+        """Send alert via Telegram Bot API."""
+        try:
+            bot_token = channel["bot_token"]
+            chat_id = channel["chat_id"]
+            send_photos = channel.get("send_photos", True)
+
+            # Format the message
+            severity_emoji = {
+                "info": "ℹ️",
+                "warning": "⚠️",
+                "critical": "🚨"
+            }
+            emoji = severity_emoji.get(alert_data.get("severity", "info"), "ℹ️")
+
+            message = (
+                f"{emoji} <b>Intrusion Detection Alert</b>\n\n"
+                f"<b>Severity:</b> {alert_data['severity'].upper()}\n"
+                f"<b>Event:</b> {alert_data['event_type']}\n"
+                f"<b>Description:</b> {alert_data['description']}\n"
+                f"<b>Time:</b> {alert_data['timestamp']}"
+            )
+
+            # Send text message
+            url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+            response = requests.post(
+                url,
+                json={
+                    "chat_id": chat_id,
+                    "text": message,
+                    "parse_mode": "HTML",
+                },
+                timeout=10,
+            )
+
+            if response.status_code >= 400:
+                raise Exception(
+                    f"Telegram API error {response.status_code}: {response.text}"
+                )
+
+            # Optionally send photo if available in metadata
+            if send_photos and "metadata" in alert_data:
+                metadata = alert_data["metadata"]
+                if "snapshot_path" in metadata:
+                    self._send_telegram_photo(bot_token, chat_id, metadata["snapshot_path"])
+                elif "image_base64" in metadata:
+                    self._send_telegram_photo_base64(bot_token, chat_id, metadata["image_base64"])
+
+        except requests.exceptions.Timeout:
+            raise Exception("Telegram request timed out")
+        except Exception as e:
+            raise e
+
+    def _send_telegram_photo(self, bot_token: str, chat_id: str, photo_path: str):
+        """Send a photo file to Telegram."""
+        try:
+            url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
+            with open(photo_path, "rb") as photo_file:
+                files = {"photo": photo_file}
+                data = {"chat_id": chat_id, "caption": "Intrusion detection snapshot"}
+                response = requests.post(url, files=files, data=data, timeout=10)
+
+            if response.status_code >= 400:
+                raise Exception(
+                    f"Telegram photo error {response.status_code}: {response.text}"
+                )
+
+        except Exception as e:
+            raise e
+
+    def _send_telegram_photo_base64(self, bot_token: str, chat_id: str, base64_image: str):
+        """Send a base64 encoded image to Telegram."""
+        try:
+            import base64
+            import io
+
+            url = f"https://api.telegram.org/bot{bot_token}/sendPhoto"
+            image_data = base64.b64decode(base64_image)
+            files = {"photo": ("snapshot.jpg", io.BytesIO(image_data), "image/jpeg")}
+            data = {"chat_id": chat_id, "caption": "Intrusion detection snapshot"}
+            response = requests.post(url, files=files, data=data, timeout=10)
+
+            if response.status_code >= 400:
+                raise Exception(
+                    f"Telegram photo error {response.status_code}: {response.text}"
+                )
+
         except Exception as e:
             raise e
 

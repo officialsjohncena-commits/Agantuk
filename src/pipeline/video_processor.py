@@ -2,6 +2,7 @@
 
 import asyncio
 import time
+import os
 from collections import deque
 from datetime import datetime
 from typing import Any, Dict, List, Optional, Tuple
@@ -251,6 +252,9 @@ class VideoProcessor:
                 current_time = time.time()
                 if current_time - self.last_alert_time > self.alert_cooldown:
 
+                    # Save snapshot for Telegram
+                    snapshot_path = self._save_snapshot(frame, det)
+
                     # Create alert
                     alert = get_alert_system().create_alert(
                         event_type=result["event_type"],
@@ -260,6 +264,7 @@ class VideoProcessor:
                             "bbox": det.get("bbox"),
                             "confidence": det.get("confidence"),
                             "class_name": result["class_name"],
+                            "snapshot_path": snapshot_path,
                         },
                     )
 
@@ -366,6 +371,29 @@ class VideoProcessor:
             self.video_writer.release()
             self.video_writer = None
             self.logger.info("Stopped recording")
+
+    def _save_snapshot(self, frame: np.ndarray, det: Dict[str, Any]) -> str:
+        """Save a snapshot of the suspicious detection for Telegram."""
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        snapshot_dir = "data/snapshots"
+        os.makedirs(snapshot_dir, exist_ok=True)
+
+        # Crop the detection region with some padding
+        bbox = det.get("bbox", [0, 0, 0, 0])
+        x1, y1, x2, y2 = bbox
+        h, w = frame.shape[:2]
+        padding = 20
+        x1 = max(0, x1 - padding)
+        y1 = max(0, y1 - padding)
+        x2 = min(w, x2 + padding)
+        y2 = min(h, y2 + padding)
+
+        crop = frame[y1:y2, x1:x2]
+
+        filename = f"{snapshot_dir}/snapshot_{timestamp}.jpg"
+        cv2.imwrite(filename, crop)
+
+        return filename
 
     def _draw_info(self, frame: np.ndarray, detections: List[Dict[str, Any]] = None) -> np.ndarray:
         """Draw information overlay on the frame."""
